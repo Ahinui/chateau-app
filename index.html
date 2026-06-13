@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bracelets Château</title>
+
+<style>
+body { font-family: Arial; background:#111; color:white; margin:0; }
+
+header { background:#1f1f1f; padding:15px; text-align:center; }
+
+.tabs { display:flex; }
+.tabs button { flex:1; padding:12px; background:#333; color:white; border:none; }
+
+.container { padding:15px; }
+
+label { display:block; margin-top:10px; font-weight:bold; }
+
+button {
+    padding:10px;
+    margin-top:6px;
+    width:100%;
+    border-radius:6px;
+    border:none;
+}
+
+.group { margin-top:10px; padding:10px; border-radius:10px; }
+
+.timer { font-size:24px; font-weight:bold; }
+
+.row { display:flex; gap:8px; }
+
+.colorRow { display:flex; gap:8px; flex-wrap:wrap; }
+
+.colorBtn { flex:1; padding:10px; font-size:12px; }
+
+.selected { outline:3px solid white; transform:scale(1.05); }
+
+</style>
+
+<link rel="manifest" href="manifest.json">
+
+<meta name="theme-color" content="#111111">
+
+<!-- iPhone support -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Château">
+
+<link rel="apple-touch-icon" href="icon.png">
+
+</head>
+
+<body>
+
+<header>🎪 Gestion Bracelets</header>
+
+<div class="tabs">
+    <button onclick="showTab('app')">🎪 Gestion</button>
+    <button onclick="openStats()">📊 Stats</button>
+</div>
+
+<div class="container">
+
+<div id="appTab">
+
+<label>👶 Enfants</label>
+<div class="row">
+    <button id="c1" onclick="setChildren(1)">1</button>
+    <button id="c2" onclick="setChildren(2)">2</button>
+    <button id="c3" onclick="setChildren(3)">3</button>
+    <button id="c4" onclick="setChildren(4)">4</button>
+</div>
+
+<label>🎟️ Tickets</label>
+<div class="row">
+    <button onclick="changeTickets(-1)">-</button>
+    <input id="tickets" value="1" readonly style="text-align:center;">
+    <button onclick="changeTickets(1)">+</button>
+</div>
+
+<label>🎨 Bracelet couleur</label>
+<div class="colorRow">
+
+<button id="col1" class="colorBtn" style="background:#3498db" onclick="setColor('#3498db','col1')">Bleu</button>
+<button id="col2" class="colorBtn" style="background:#2ecc71" onclick="setColor('#2ecc71','col2')">Vert</button>
+<button id="col3" class="colorBtn" style="background:#f1c40f;color:black" onclick="setColor('#f1c40f','col3')">Jaune</button>
+<button id="col4" class="colorBtn" style="background:#9b59b6" onclick="setColor('#9b59b6','col4')">Violet</button>
+<button id="col5" class="colorBtn" style="background:#e67e22" onclick="setColor('#e67e22','col5')">Orange</button>
+<button id="col6" class="colorBtn" style="background:#ff66b2" onclick="setColor('#ff66b2','col6')">Rose</button>
+
+</div>
+
+<button onclick="addGroup()">Ajouter entrée</button>
+
+<div id="next"></div>
+<div id="groups"></div>
+
+</div>
+
+<!-- STATS -->
+<div id="statsTab" style="display:none;">
+<div id="stats"></div>
+
+<button onclick="resetStats()">Reset stats</button>
+<button onclick="resetAll()">Reset tout</button>
+</div>
+
+</div>
+
+<script>
+
+let groups = [];
+let stats = { children:0, tickets:0, money:0 };
+
+let selectedChildren = 1;
+let selectedColor = "#3498db";
+
+function saveData(){
+    localStorage.setItem("bracelet_app", JSON.stringify({groups,stats}));
+}
+
+function loadData(){
+    let d = localStorage.getItem("bracelet_app");
+    if(!d) return;
+    let p = JSON.parse(d);
+    groups = p.groups || [];
+    stats = p.stats || stats;
+}
+
+function setChildren(n){
+    selectedChildren = n;
+    for(let i=1;i<=4;i++){
+        document.getElementById("c"+i).classList.remove("selected");
+    }
+    document.getElementById("c"+n).classList.add("selected");
+}
+
+function setColor(c,id){
+    selectedColor = c;
+    document.querySelectorAll(".colorBtn").forEach(b=>b.classList.remove("selected"));
+    document.getElementById(id).classList.add("selected");
+}
+
+function changeTickets(v){
+    let t = document.getElementById("tickets");
+    t.value = Math.max(1, parseInt(t.value)+v);
+}
+
+function formatTime(s){
+    let m = Math.floor(s/60);
+    let r = s % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+}
+
+function addGroup(){
+
+    let tickets = parseInt(document.getElementById("tickets").value);
+
+    let remaining = (tickets * 180) / selectedChildren;
+
+    groups.push({
+        id: Date.now(),
+        children: selectedChildren,
+        tickets: tickets,
+        color: selectedColor,
+        remaining: remaining
+    });
+
+    stats.children += selectedChildren;
+    stats.tickets += tickets;
+    stats.money += tickets * 250;
+
+    saveData();
+    render();
+}
+
+function getTime(g){
+    return Math.max(0, Math.floor(g.remaining));
+}
+
+function addTickets(id, n){
+
+    let g = groups.find(x => x.id === id);
+    if(!g) return;
+
+    let addedTime = (n * 180) / g.children;
+
+    g.remaining += addedTime;
+    g.tickets += n;
+
+    stats.tickets += n;
+    stats.money += n * 250;
+
+    saveData();
+    render();
+}
+
+function removeGroup(id){
+    groups = groups.filter(g => g.id !== id);
+    saveData();
+    render();
+}
+
+/* ⏱️ TIMER LOOP */
+setInterval(() => {
+    groups.forEach(g => {
+        if (g.remaining > 0) {
+            g.remaining -= 1;
+            if (g.remaining < 0) g.remaining = 0;
+        }
+    });
+    render();
+}, 1000);
+
+function render(){
+
+    let c = document.getElementById("groups");
+    c.innerHTML = "";
+
+    let sorted = [...groups].sort((a,b) => getTime(a) - getTime(b));
+
+    if(sorted.length){
+        document.getElementById("next").innerHTML =
+        "⚠️ PROCHAIN: " + formatTime(getTime(sorted[0]));
+    } else {
+        document.getElementById("next").innerHTML = "";
+    }
+
+    sorted.forEach(g => {
+
+        let t = getTime(g);
+
+        let div = document.createElement("div");
+        div.className = "group";
+        div.style.background = g.color;
+
+        div.innerHTML = `
+        👶 ${g.children} enfants<br>
+        🎟️ ${g.tickets}<br>
+        <div class="timer">${formatTime(t)}</div>
+
+        <button onclick="addTickets(${g.id},1)">+1 ticket</button>
+        <button onclick="addTickets(${g.id},2)">+2 ticket</button>
+        <button onclick="removeGroup(${g.id})">Terminer</button>
+        `;
+
+        c.appendChild(div);
+    });
+
+    document.getElementById("stats").innerHTML = `
+    👶 Enfants: ${stats.children}<br>
+    🎟️ Tickets: ${stats.tickets}<br>
+    💰 Gains: ${stats.money} XPF
+    `;
+}
+
+function showTab(t){
+    document.getElementById("appTab").style.display = t==="app" ? "block" : "none";
+    document.getElementById("statsTab").style.display = t==="stats" ? "block" : "none";
+}
+
+function openStats(){
+    let pin = prompt("Mot de passe ?");
+    if(pin === "2486"){
+        showTab("stats");
+    } else {
+        alert("Wrong password");
+    }
+}
+
+function resetStats(){
+    stats = {children:0,tickets:0,money:0};
+    saveData();
+    render();
+}
+
+function resetAll(){
+    groups = [];
+    stats = {children:0,tickets:0,money:0};
+    saveData();
+    render();
+}
+
+/* INIT */
+loadData();
+setChildren(1);
+setColor("#3498db","col1");
+render();
+
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js");
+}
+</script>
+
+</body>
+</html>
